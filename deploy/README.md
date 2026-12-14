@@ -32,13 +32,12 @@ na prática, a ter privilégios de root; não inclua usuários não confiáveis 
 
 ### 3. Coloque o projeto na VPS
 
-Instale o Git se necessário e obtenha o código por um meio confiável (por exemplo, clone o repositório privado ou
-transfira uma versão revisada). Use a URL real do repositório no lugar do exemplo:
+Instale o Git se necessário e clone a cópia do Rito com as alterações Docker:
 
 ```sh
 sudo mkdir -p /opt/rito
 sudo chown "$USER":"$(id -gn)" /opt/rito
-git clone <URL_DO_REPOSITORIO> /opt/rito/app
+git clone https://github.com/clayton-ramalho-silva/rito.git /opt/rito/app
 cd /opt/rito/app
 ```
 
