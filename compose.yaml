@@ -1,0 +1,112 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: rito
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Defina POSTGRES_ADMIN_PASSWORD no .env}
+      RITO_DB_PASSWORD: ${RITO_DB_PASSWORD:?Defina RITO_DB_PASSWORD no .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rito"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - database
+
+  api:
+    image: rito-api:${RITO_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: postgres://rito:${RITO_DB_PASSWORD:?Defina RITO_DB_PASSWORD no .env}@db:5432/rito
+      DB_PAPEL: rito_app
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Sao_Paulo}
+      COOKIE_SECURE: "1"
+      TRUST_PROXY: "1"
+      RITO_URL_PUBLICA: ${RITO_URL_PUBLICA:?Defina RITO_URL_PUBLICA no .env}
+      RITO_CHAVE_SEGREDOS: ${RITO_CHAVE_SEGREDOS:?Defina RITO_CHAVE_SEGREDOS no .env}
+      RITO_CHAVE_BACKUP: ${RITO_CHAVE_BACKUP:?Defina RITO_CHAVE_BACKUP no .env}
+      DATAJUD_API_KEY: ${DATAJUD_API_KEY:-}
+      WHATSAPP_PROVEDOR: ${WHATSAPP_PROVEDOR:-simulador}
+      IA_PROVEDOR: ${IA_PROVEDOR:-nenhum}
+      MONITOR: ${MONITOR:-}
+      DOCS_PASTA: /data/documentos
+      WA_PASTA: /data/whatsapp-sessoes
+    volumes:
+      - documentos:/data/documentos
+      - whatsapp_sessoes:/data/whatsapp-sessoes
+      - backups:/data/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const net = require('node:net'); const s = net.connect(3000, '127.0.0.1', () => { s.end(); process.exit(0); }); s.on('error', () => process.exit(1));",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - database
+      - app
+
+  web:
+    image: rito-web:${RITO_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: painel/Dockerfile
+    environment:
+      RITO_DOMINIO: ${RITO_DOMINIO:?Defina RITO_DOMINIO no .env}
+    ports:
+      - "${RITO_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${RITO_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${RITO_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    networks:
+      - app
+
+volumes:
+  postgres_data:
+  documentos:
+  whatsapp_sessoes:
+  backups:
+  caddy_data:
+  caddy_config:
+
+networks:
+  database:
+    internal: true
+  app:
